@@ -62,10 +62,11 @@ def create_app(config_class=Config):
 
         try:
             from models import Category, LiveDealNews
-            if not Category.query.first():
+            cat_count = Category.query.count()
+            if cat_count < 6:
                 from seed import seed
-                print("⚡ 偵測到雲端首次運行，正在自動初始化示範資料庫...")
-                seed(drop=False)
+                print("⚡ 偵測到資料庫尚未升級至 6 大分類，正在自動初始化最新優惠資料...")
+                seed(drop=(cat_count > 0), use_existing_context=True)
                 print("✅ 雲端資料庫初始化完成！")
             if not LiveDealNews.query.first():
                 from scraper import fetch_and_sync_live_deals

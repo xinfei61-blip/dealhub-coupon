@@ -8,16 +8,20 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
+from contextlib import nullcontext
 from datetime import timedelta
-from app import create_app
 from extensions import db
 from models import User, MerchantProfile, Category, Coupon, Redemption
 from utils import tw_now
 
-app = create_app()
 
-def seed(drop=True):
-    with app.app_context():
+def seed(drop=True, use_existing_context=False):
+    if use_existing_context:
+        ctx = nullcontext()
+    else:
+        from app import create_app
+        ctx = create_app().app_context()
+    with ctx:
         if drop:
             print("🌱 正在重置資料庫與預設假資料...")
             db.drop_all()
