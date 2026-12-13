@@ -265,6 +265,7 @@ class LiveDealNews(db.Model):
     category_tag = db.Column(db.String(20), default='速食', index=True) # '速食' 或 '飲料'
     link = db.Column(db.String(600), unique=True, nullable=False)
     published_str = db.Column(db.String(64), nullable=True)
+    published_at = db.Column(db.DateTime, nullable=True, index=True)
     extracted_codes = db.Column(db.String(120), nullable=True)
     fetched_at = db.Column(db.DateTime, default=tw_now, index=True)
 
@@ -276,6 +277,7 @@ class LiveDealNews(db.Model):
             'category_tag': self.category_tag,
             'link': self.link,
             'published_str': self.published_str or '',
+            'published_at': self.published_at.strftime('%Y-%m-%d %H:%M') if self.published_at else '',
             'extracted_codes': self.extracted_codes or '',
             'fetched_at': self.fetched_at.strftime('%Y-%m-%d %H:%M') if self.fetched_at else ''
         }
