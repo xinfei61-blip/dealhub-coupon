@@ -124,19 +124,61 @@ function initIndexDynamicFilters() {
       grid.innerHTML = `
         <div class="col-12 text-center py-5">
           <div class="text-muted fs-1 mb-3"><i class="bi bi-emoji-smile"></i></div>
-          <h4 class="text-secondary">目前該條件尚無符合的活動</h4>
-          <p class="text-muted">請嘗試切換「速食」或「飲料」分類，或清除搜尋關鍵字。</p>
-          <a href="/" class="btn btn-outline-primary rounded-pill px-4">查看全部優惠</a>
+          <h4 class="text-secondary">目前該條件尚無可使用的有效優惠</h4>
+          <p class="text-muted">請嘗試切換其他分類或清除搜尋關鍵字，或點入店家專頁查看近 1 年歷史優惠。</p>
+          <a href="/" class="btn btn-outline-primary rounded-pill px-4">查看全部可使用優惠</a>
         </div>
       `;
       return;
     }
 
-    grid.innerHTML = coupons.map(c => {
+    grid.innerHTML = renderCouponGridCards(coupons);
+  }
+
+  sortSelect.addEventListener('change', loadCoupons);
+
+  if (searchForm) {
+    searchForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      loadCoupons();
+    });
+  }
+
+  categoryPills.forEach(pill => {
+    pill.addEventListener('click', function (e) {
+      e.preventDefault();
+      activeCategory = this.dataset.categorySlug || '';
+      categoryPills.forEach(p => p.classList.remove('active'));
+      this.classList.add('active');
+      loadCoupons();
+    });
+  });
+}
+
+const CATEGORY_ICON_MAP = {
+  '速食': 'bi-egg-fried',
+  '飲料': 'bi-cup-straw',
+  '便利商店': 'bi-shop-window',
+  '火鍋餐廳': 'bi-fire',
+  '甜點冰品': 'bi-snow2',
+  '超市咖啡': 'bi-basket2'
+};
+
+const DEAL_BADGE_MAP = {
+  '飲料': 'bg-primary-subtle text-primary',
+  '便利商店': 'bg-success-subtle text-success',
+  '火鍋餐廳': 'bg-warning-subtle text-warning-emphasis',
+  '甜點冰品': 'bg-info-subtle text-info-emphasis',
+  '超市咖啡': 'bg-secondary-subtle text-secondary',
+  '速食': 'bg-danger-subtle text-danger'
+};
+
+function renderCouponGridCards(coupons) {
+  return coupons.map(c => {
       const percent = c.total_quantity > 0
         ? Math.min(100, (c.redeemed_count / c.total_quantity) * 100)
         : 0;
-      const catIcon = c.category_name === '飲料' ? 'bi-cup-straw' : 'bi-egg-fried';
+      const catIcon = CATEGORY_ICON_MAP[c.category_name] || 'bi-tag';
       const logoUrl = c.merchant_logo || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=100&auto=format&fit=crop&q=60';
       const endDate = (c.end_date || '').split(' ')[0];
 
@@ -176,9 +218,14 @@ function initIndexDynamicFilters() {
             </div>
             <div class="p-3 flex-grow-1 d-flex flex-column justify-content-between">
               <div>
-                <div class="d-flex align-items-center gap-2 mb-2">
-                  <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(c.merchant_name)}" class="merchant-avatar">
-                  <span class="text-secondary small fw-semibold">${escapeHtml(c.merchant_name)}</span>
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                  <a href="/store/${c.merchant_id}" class="d-flex align-items-center gap-2 text-decoration-none" title="查看 ${escapeHtml(c.merchant_name)} 近 1 年發放優惠紀錄">
+                    <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(c.merchant_name)}" class="merchant-avatar">
+                    <span class="text-secondary small fw-semibold">${escapeHtml(c.merchant_name)}</span>
+                  </a>
+                  <a href="/store/${c.merchant_id}" class="badge bg-light text-secondary border text-decoration-none" style="font-size: 0.72rem;">
+                    <i class="bi bi-clock-history me-1"></i>近1年紀錄
+                  </a>
                 </div>
                 <h5 class="fw-bold text-dark mb-2 text-truncate" title="${escapeHtml(c.title)}">
                   ${escapeHtml(c.title)}
@@ -222,26 +269,6 @@ function initIndexDynamicFilters() {
         </div>
       `;
     }).join('');
-  }
-
-  sortSelect.addEventListener('change', loadCoupons);
-
-  if (searchForm) {
-    searchForm.addEventListener('submit', function (e) {
-      e.preventDefault();
-      loadCoupons();
-    });
-  }
-
-  categoryPills.forEach(pill => {
-    pill.addEventListener('click', function (e) {
-      e.preventDefault();
-      activeCategory = this.dataset.categorySlug || '';
-      categoryPills.forEach(p => p.classList.remove('active'));
-      this.classList.add('active');
-      loadCoupons();
-    });
-  });
 }
 
 /**
@@ -338,7 +365,8 @@ async function syncLiveDeals() {
     const data = await res.json();
     if (res.ok && data.deals && data.deals.length > 0) {
       grid.innerHTML = data.deals.map(d => {
-        const badgeCls = d.category_tag === '飲料' ? 'bg-primary-subtle text-primary' : 'bg-danger-subtle text-danger';
+        const badgeCls = DEAL_BADGE_MAP[d.category_tag] || 'bg-danger-subtle text-danger';
+        const timeStr = d.published_str || d.fetched_at || '';
         const codeBadge = d.extracted_codes
           ? `<div class="mt-auto"><span class="badge bg-warning-subtle text-warning-emphasis font-monospace">代碼：${escapeHtml(d.extracted_codes)}</span></div>`
           : '';
@@ -348,7 +376,7 @@ async function syncLiveDeals() {
               <div class="card border-0 rounded-4 shadow-sm p-3 h-100 bg-white">
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                   <span class="badge ${badgeCls} rounded-pill">${escapeHtml(d.category_tag)}</span>
-                  <span class="text-muted small">${escapeHtml(d.source_name)} · ${escapeHtml(d.published_str)}</span>
+                  <span class="text-muted small">${escapeHtml(d.source_name)} · ${escapeHtml(timeStr)}</span>
                 </div>
                 <div class="fw-semibold text-dark small mb-2" style="line-height: 1.45;">
                   ${escapeHtml(d.title)}

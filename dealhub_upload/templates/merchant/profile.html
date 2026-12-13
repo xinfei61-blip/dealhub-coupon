@@ -29,6 +29,10 @@
               <select name="category_name" class="form-select rounded-3">
                 <option value="速食" {% if merchant.category_name == '速食' %}selected{% endif %}>🍔 速食</option>
                 <option value="飲料" {% if merchant.category_name == '飲料' %}selected{% endif %}>🧋 飲料</option>
+                <option value="便利商店" {% if merchant.category_name == '便利商店' %}selected{% endif %}>🏪 便利商店</option>
+                <option value="火鍋餐廳" {% if merchant.category_name == '火鍋餐廳' %}selected{% endif %}>🍲 火鍋餐廳</option>
+                <option value="甜點冰品" {% if merchant.category_name == '甜點冰品' %}selected{% endif %}>🍨 甜點冰品</option>
+                <option value="超市咖啡" {% if merchant.category_name == '超市咖啡' %}selected{% endif %}>🛒 超市咖啡</option>
               </select>
             </div>
 

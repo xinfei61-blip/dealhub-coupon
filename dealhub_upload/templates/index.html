@@ -1,19 +1,19 @@
 {% extends 'base.html' %}
 
-{% block title %}鈔捷徑 - 速食與飲料專屬優惠天天享折扣{% endblock %}
+{% block title %}鈔捷徑 - 速食、飲料、超商、火鍋與甜點優惠天天享折扣{% endblock %}
 
 {% block content %}
 <!-- 頂部 Hero 區塊 -->
 <div class="py-5 bg-white border-bottom shadow-sm">
   <div class="container text-center py-2">
     <div class="badge bg-warning-subtle text-warning-emphasis px-3 py-2 rounded-pill fw-bold mb-3 fs-6">
-      🔥 點餐前先查優惠，天天省荷包！
+      🔥 消費前先查優惠，六大生活類型天天省荷包！
     </div>
     <h1 class="display-5 fw-extrabold text-dark tracking-tight mb-3">
-      高頻美食專屬省錢平台
+      全方位生活美食省錢平台
     </h1>
-    <p class="lead text-secondary mx-auto mb-4" style="max-width: 650px;">
-      聚焦全台最夯「速食」漢堡炸雞與「飲料」手搖鮮果茶，每一次核銷自動加總您的「我的錢包」，成就感看得見！
+    <p class="lead text-secondary mx-auto mb-4" style="max-width: 720px;">
+      匯集「速食、手搖飲料、便利商店、火鍋餐廳、甜點冰品、超市咖啡」當前真正可用優惠，點擊店家還能查看近 1 年發放紀錄！
     </p>
 
     <!-- 關鍵字搜尋列 -->
@@ -26,7 +26,7 @@
           <span class="input-group-text bg-transparent border-0 ps-3">
             <i class="bi bi-search text-muted"></i>
           </span>
-          <input type="text" id="couponSearchInput" name="q" value="{{ search_query }}" class="form-control border-0 shadow-none px-2" placeholder="搜尋速食、飲料、大麥克、拿鐵或品牌...">
+          <input type="text" id="couponSearchInput" name="q" value="{{ search_query }}" class="form-control border-0 shadow-none px-2" placeholder="搜尋速食、超商、火鍋、甜點、全聯、咖啡或品牌...">
           <button class="btn btn-warning rounded-pill px-4 fw-bold" type="submit">尋找優惠</button>
         </form>
       </div>
@@ -75,6 +75,7 @@
 
     <div class="d-flex align-items-center gap-3">
       <div class="text-secondary small">
+        <span class="badge bg-success-subtle text-success rounded-pill me-1">僅顯示目前可使用</span>
         共找到 <span class="fw-bold text-dark" id="couponCount">{{ coupons|length }}</span> 檔活動
         <span id="searchQueryHint">{% if search_query %}（關鍵字：「{{ search_query }}」）{% endif %}</span>
       </div>
@@ -105,11 +106,20 @@
         <!-- 內容資訊 -->
         <div class="p-3 flex-grow-1 d-flex flex-column justify-content-between">
           <div>
-            <!-- 商家品牌 -->
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <img src="{{ coupon.merchant.logo_url or 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=100&auto=format&fit=crop&q=60' }}" 
-                   alt="{{ coupon.merchant.brand_name }}" class="merchant-avatar">
-              <span class="text-secondary small fw-semibold">{{ coupon.merchant.brand_name }}</span>
+            <!-- 商家品牌 (可點擊查看店家過去 1 年發放紀錄) -->
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <a href="{{ url_for('consumer.store_history', merchant_id=coupon.merchant.id) }}"
+                 class="d-flex align-items-center gap-2 text-decoration-none"
+                 title="查看 {{ coupon.merchant.brand_name }} 近 1 年發放優惠紀錄">
+                <img src="{{ coupon.merchant.logo_url or 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=100&auto=format&fit=crop&q=60' }}" 
+                     alt="{{ coupon.merchant.brand_name }}" class="merchant-avatar">
+                <span class="text-secondary small fw-semibold">{{ coupon.merchant.brand_name }}</span>
+              </a>
+              <a href="{{ url_for('consumer.store_history', merchant_id=coupon.merchant.id) }}"
+                 class="badge bg-light text-secondary border text-decoration-none"
+                 style="font-size: 0.72rem;">
+                <i class="bi bi-clock-history me-1"></i>近1年紀錄
+              </a>
             </div>
 
             <h5 class="fw-bold text-dark mb-2 text-truncate" title="{{ coupon.title }}">
@@ -187,22 +197,23 @@
     {% else %}
     <div class="col-12 text-center py-5">
       <div class="text-muted fs-1 mb-3"><i class="bi bi-emoji-smile"></i></div>
-      <h4 class="text-secondary">目前該分類尚無活動</h4>
-      <p class="text-muted">請嘗試切換「速食」或「飲料」分類，或清除搜尋關鍵字。</p>
-      <a href="{{ url_for('consumer.index') }}" class="btn btn-outline-primary rounded-pill px-4">查看全部優惠</a>
+      <h4 class="text-secondary">目前該條件尚無可使用的有效優惠</h4>
+      <p class="text-muted">請嘗試切換其他分類或清除搜尋關鍵字，或點入店家專頁查看近 1 年歷史優惠。</p>
+      <a href="{{ url_for('consumer.index') }}" class="btn btn-outline-primary rounded-pill px-4">查看全部可使用優惠</a>
     </div>
     {% endfor %}
   </div>
 
-  <!-- 今日網路即時優惠情報（Live RSS 同步台灣最新買一送一／代碼） -->
+  <!-- 今日網路即時優惠情報（依新聞發布時間由新到舊排序） -->
   <div class="mt-5 pt-4 border-top">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
       <div>
         <h4 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
           <i class="bi bi-broadcast text-danger"></i>
           <span>今日網路即時優惠情報</span>
+          <span class="badge bg-light text-secondary border fw-normal" style="font-size: 0.75rem;">依時間由新到舊排序</span>
         </h4>
-        <div class="text-muted small">自動上網同步台灣速食代碼與手搖飲買一送一最新快訊</div>
+        <div class="text-muted small">自動上網同步台灣速食、飲料、超商、火鍋餐廳與超市咖啡最新優惠快訊</div>
       </div>
       <button type="button" id="syncLiveDealsBtn" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold" onclick="syncLiveDeals()">
         <i class="bi bi-arrow-repeat me-1"></i>立即上網同步最新情報
@@ -215,10 +226,10 @@
         <a href="{{ deal.link }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none">
           <div class="card border-0 rounded-4 shadow-sm p-3 h-100 bg-white">
             <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-              <span class="badge {% if deal.category_tag == '飲料' %}bg-primary-subtle text-primary{% else %}bg-danger-subtle text-danger{% endif %} rounded-pill">
+              <span class="badge {% if deal.category_tag == '飲料' %}bg-primary-subtle text-primary{% elif deal.category_tag == '便利商店' %}bg-success-subtle text-success{% elif deal.category_tag == '火鍋餐廳' %}bg-warning-subtle text-warning-emphasis{% elif deal.category_tag == '甜點冰品' %}bg-info-subtle text-info-emphasis{% elif deal.category_tag == '超市咖啡' %}bg-secondary-subtle text-secondary{% else %}bg-danger-subtle text-danger{% endif %} rounded-pill">
                 {{ deal.category_tag }}
               </span>
-              <span class="text-muted small">{{ deal.source_name }} · {{ deal.published_str }}</span>
+              <span class="text-muted small">{{ deal.source_name }} · {{ deal.published_str or deal.fetched_at.strftime('%Y/%m/%d %H:%M') }}</span>
             </div>
             <div class="fw-semibold text-dark small mb-2" style="line-height: 1.45;">
               {{ deal.title }}

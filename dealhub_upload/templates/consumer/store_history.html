@@ -1,0 +1,174 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ merchant.brand_name }} 近 1 年歷史優惠券 - 鈔捷徑{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <!-- 麵包屑導航 -->
+  <nav aria-label="breadcrumb" class="mb-4">
+    <ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{{ url_for('consumer.index') }}" class="text-decoration-none">首頁</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ merchant.brand_name }} 店家檔案與近 1 年優惠紀錄</li>
+    </ol>
+  </nav>
+
+  <!-- 商家品牌檔案橫幅 -->
+  <div class="card border-0 rounded-4 shadow-sm bg-white p-4 mb-4">
+    <div class="row align-items-center g-4">
+      <div class="col-lg-8">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <img src="{{ merchant.logo_url or 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=150&auto=format&fit=crop&q=60' }}"
+               alt="{{ merchant.brand_name }}" class="rounded-circle border shadow-sm" style="width: 72px; height: 72px; object-fit: cover;">
+          <div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <h2 class="fw-bold text-dark mb-0">{{ merchant.brand_name }}</h2>
+              <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill">{{ merchant.category_name }}</span>
+            </div>
+            <div class="text-secondary small">
+              <i class="bi bi-geo-alt text-danger me-1"></i>{{ merchant.address or '全台門市適用' }}
+              {% if merchant.phone %}
+                <span class="mx-2">｜</span>
+                <i class="bi bi-telephone text-primary me-1"></i>{{ merchant.phone }}
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        <p class="text-secondary mb-0">{{ merchant.description or '優質特約品牌，定期於鈔捷徑推出限時優惠。' }}</p>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="bg-light rounded-4 p-3">
+          <div class="small fw-bold text-dark mb-2"><i class="bi bi-clock-history text-primary me-1"></i>近 1 年（365 天內）發放統計</div>
+          <div class="d-flex justify-content-between small text-secondary mb-1">
+            <span>總發放檔數（近 1 年）：</span>
+            <strong class="text-dark">{{ total_count }} 檔</strong>
+          </div>
+          <div class="d-flex justify-content-between small text-secondary mb-1">
+            <span>目前可使用：</span>
+            <strong class="text-success">{{ usable_count }} 檔</strong>
+          </div>
+          <div class="d-flex justify-content-between small text-secondary">
+            <span>過去已結束／已領完：</span>
+            <strong class="text-secondary">{{ past_count }} 檔</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 狀態篩選 Tabs -->
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('consumer.store_history', merchant_id=merchant.id, status='all') }}"
+         class="category-pill {% if status_filter == 'all' %}active{% endif %}">
+        全部近 1 年 ({{ total_count }})
+      </a>
+      <a href="{{ url_for('consumer.store_history', merchant_id=merchant.id, status='usable') }}"
+         class="category-pill {% if status_filter == 'usable' %}active{% endif %}">
+        目前可使用 ({{ usable_count }})
+      </a>
+      <a href="{{ url_for('consumer.store_history', merchant_id=merchant.id, status='past') }}"
+         class="category-pill {% if status_filter == 'past' %}active{% endif %}">
+        過去歷史紀錄 ({{ past_count }})
+      </a>
+    </div>
+
+    <a href="{{ url_for('consumer.index') }}" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+      <i class="bi bi-arrow-left me-1"></i>返回全部可使用優惠
+    </a>
+  </div>
+
+  <!-- 近 1 年優惠券列表 (含目前有效與過去發放詳細資訊) -->
+  <div class="row g-4">
+    {% for item in records %}
+    {% set c = item.coupon %}
+    <div class="col-lg-6">
+      <div class="card border-0 rounded-4 shadow-sm bg-white h-100 overflow-hidden {% if item.status_code != 'usable' %}opacity-90{% endif %}">
+        <div class="card-body p-4 d-flex flex-column justify-content-between">
+          <div>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge {{ item.badge_cls }} rounded-pill px-3 py-1 fw-bold">{{ item.status_label }}</span>
+                <span class="badge bg-light text-secondary border">{{ c.category.name }}</span>
+                {% if c.discount_tag %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis fw-bold">{{ c.discount_tag }}</span>
+                {% endif %}
+              </div>
+              <span class="text-muted small">曝光 {{ c.views_count }} 次</span>
+            </div>
+
+            <h5 class="fw-bold text-dark mb-2">{{ c.title }}</h5>
+            <p class="text-secondary small mb-3">{{ c.description or '無額外說明' }}</p>
+
+            <!-- 價格、省錢、發行數量與起訖期間資訊 -->
+            <div class="bg-light rounded-3 p-3 small mb-3">
+              <div class="row g-2">
+                <div class="col-sm-6">
+                  <div class="text-muted">活動價格</div>
+                  <div class="fw-bold text-dark">
+                    <span class="text-decoration-line-through text-muted me-1">NT${{ c.original_price|int }}</span>
+                    <span class="text-danger">NT${{ c.discount_price|int }}</span>
+                    <span class="text-success ms-1">(省 NT${{ c.savings_amount|int }})</span>
+                  </div>
+                </div>
+                <div class="col-sm-6">
+                  <div class="text-muted">發行與領取數量</div>
+                  <div class="fw-bold text-dark">
+                    已核銷 {{ c.redeemed_count }} / 限量 {{ c.total_quantity }} 份（單人限 {{ c.max_per_user }} 次）
+                  </div>
+                </div>
+                <div class="col-12">
+                  <div class="text-muted">有效期間</div>
+                  <div class="fw-semibold text-dark">
+                    {{ c.start_date.strftime('%Y/%m/%d %H:%M') }} ～ {{ c.end_date.strftime('%Y/%m/%d %H:%M') }}
+                  </div>
+                </div>
+                {% if c.promo_code %}
+                <div class="col-12">
+                  <div class="text-muted">門市代碼</div>
+                  <div class="font-monospace fw-bold text-dark">{{ c.promo_code }}</div>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="border rounded-3 p-2 px-3 bg-white small text-secondary mb-3">
+              <div class="fw-semibold text-dark mb-1"><i class="bi bi-file-text me-1"></i>使用條款備註</div>
+              <div style="white-space: pre-line;">{{ c.terms_and_conditions }}</div>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+            <a href="{{ url_for('consumer.coupon_detail', coupon_id=c.id) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+              查看詳情
+            </a>
+            {% if item.status_code == 'usable' %}
+              <button type="button" class="btn btn-warning btn-sm rounded-pill px-4 fw-bold text-dark ms-auto"
+                      data-coupon-id="{{ c.id }}"
+                      data-title="{{ c.title }}"
+                      data-savings="{{ c.savings_amount|int }}"
+                      data-merchant="{{ merchant.brand_name }}"
+                      data-promo-code="{{ c.promo_code or '' }}"
+                      data-external-url="{{ c.external_url or '' }}"
+                      onclick="openRedeemModalFromBtn(this)">
+                <i class="bi bi-qr-code-scan me-1"></i>立即使用
+              </button>
+            {% else %}
+              <span class="badge bg-light text-muted border rounded-pill px-3 py-2 ms-auto">
+                {{ item.status_label }}（僅供歷史查詢）
+              </span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% else %}
+    <div class="col-12 text-center py-5">
+      <div class="text-muted fs-1 mb-2"><i class="bi bi-clock-history"></i></div>
+      <h5 class="text-secondary">此店家近 1 年內尚無符合條件的優惠券紀錄</h5>
+      <a href="{{ url_for('consumer.index') }}" class="btn btn-outline-primary rounded-pill px-4 mt-2">返回首頁</a>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -3,7 +3,7 @@ from flask_login import current_user, login_required
 from extensions import db
 from models import Coupon, Category, MerchantProfile, Redemption, LiveDealNews
 from decorators import consumer_required
-from utils import tw_now
+from utils import tw_now, query_usable_coupons, get_store_year_history
 
 consumer_bp = Blueprint('consumer', __name__)
 
@@ -11,40 +11,16 @@ consumer_bp = Blueprint('consumer', __name__)
 def index():
     """
     消費者端首頁：
-    垂直聚焦「速食」與「飲料」兩大高頻消費類別，支援分類切換、關鍵字搜尋
+    僅顯示目前消費者可使用的有效優惠券，支援多分類切換、關鍵字搜尋與排序
     """
     category_slug = request.args.get('category', '').strip()
     search_query = request.args.get('q', '').strip()
     sort_by = request.args.get('sort', 'newest').strip()
-    
-    # 取得兩大核心垂直分類與全部類別
-    categories = Category.query.all()
-    
-    # 建立優惠券查詢
-    query = Coupon.query.filter(Coupon.is_active.is_(True))
-    
-    selected_category = None
-    if category_slug:
-        selected_category = Category.query.filter_by(slug=category_slug).first()
-        if selected_category:
-            query = query.filter(Coupon.category_id == selected_category.id)
-            
-    if search_query:
-        query = query.join(MerchantProfile).filter(
-            (Coupon.title.ilike(f'%{search_query}%')) |
-            (Coupon.description.ilike(f'%{search_query}%')) |
-            (MerchantProfile.brand_name.ilike(f'%{search_query}%'))
-        )
-
-    if sort_by == 'savings':
-        query = query.order_by(Coupon.savings_amount.desc(), Coupon.created_at.desc())
-    elif sort_by == 'popular':
-        query = query.order_by(Coupon.redeemed_count.desc(), Coupon.created_at.desc())
-    else:
+    if sort_by not in ('newest', 'savings', 'popular'):
         sort_by = 'newest'
-        query = query.order_by(Coupon.created_at.desc())
 
-    coupons = query.all()
+    categories = Category.query.all()
+    coupons, selected_category = query_usable_coupons(category_slug, search_query, sort_by)
     
     # 行銷數據追蹤：同瀏覽階段去重後遞增曝光數 (避免重整灌水)
     viewed_ids = set(session.get('viewed_coupons', []))
@@ -66,8 +42,12 @@ def index():
         user_savings = current_user.get_total_savings()
         user_redemptions_count = current_user.get_redemption_count()
 
-    # 取得網路即時抓取的真實優惠快訊 (若當下無資料則留空，由前台按鈕或首次啟動抓取)
-    live_deals = LiveDealNews.query.order_by(LiveDealNews.fetched_at.desc(), LiveDealNews.id.desc()).limit(15).all()
+    # 取得網路即時抓取的真實優惠快訊，嚴格依發布時間由新到舊排序
+    live_deals = LiveDealNews.query.order_by(
+        LiveDealNews.published_at.desc().nullslast(),
+        LiveDealNews.fetched_at.desc(),
+        LiveDealNews.id.desc()
+    ).limit(15).all()
 
     return render_template(
         'index.html',
@@ -79,6 +59,35 @@ def index():
         user_savings=user_savings,
         user_redemptions_count=user_redemptions_count,
         live_deals=live_deals,
+        now=tw_now()
+    )
+
+
+@consumer_bp.route('/store/<int:merchant_id>')
+def store_history(merchant_id):
+    """店家專頁：顯示店家品牌檔案與過去最長 1 年內發放過的所有優惠券及相關資訊"""
+    status_filter = request.args.get('status', 'all').strip()
+    merchant, all_records = get_store_year_history(merchant_id)
+
+    usable_count = sum(1 for r in all_records if r['status_code'] == 'usable')
+    past_count = len(all_records) - usable_count
+
+    if status_filter == 'usable':
+        records = [r for r in all_records if r['status_code'] == 'usable']
+    elif status_filter == 'past':
+        records = [r for r in all_records if r['status_code'] != 'usable']
+    else:
+        status_filter = 'all'
+        records = all_records
+
+    return render_template(
+        'consumer/store_history.html',
+        merchant=merchant,
+        records=records,
+        total_count=len(all_records),
+        usable_count=usable_count,
+        past_count=past_count,
+        status_filter=status_filter,
         now=tw_now()
     )
 
@@ -271,12 +280,12 @@ def robots_txt():
 
 @consumer_bp.route('/sitemap.xml')
 def sitemap_xml():
-    """動態產生 SEO Sitemap 供搜尋引擎收錄各優惠活動"""
-    urls = [
-        url_for('consumer.index', _external=True),
-        url_for('consumer.index', category='fastfood', _external=True),
-        url_for('consumer.index', category='beverage', _external=True),
-    ]
+    """動態產生 SEO Sitemap 供搜尋引擎收錄各分類、店家與優惠活動"""
+    urls = [url_for('consumer.index', _external=True)]
+    for cat in Category.query.all():
+        urls.append(url_for('consumer.index', category=cat.slug, _external=True))
+    for m in MerchantProfile.query.all():
+        urls.append(url_for('consumer.store_history', merchant_id=m.id, _external=True))
     active_coupons = Coupon.query.filter(Coupon.is_active.is_(True)).all()
     for c in active_coupons:
         urls.append(url_for('consumer.coupon_detail', coupon_id=c.id, _external=True))

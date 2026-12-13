@@ -36,7 +36,7 @@ def create_app(config_class=Config):
         return {
             'now': now_tw,
             'current_year': now_tw.year,
-            'app_name': '鈔捷徑 - 速食飲料專屬優惠平台'
+            'app_name': '鈔捷徑 - 全方位生活省錢優惠平台'
         }
 
     # 自動建立資料表、安全補齊新欄位，並於首次啟動時注入示範資料 (雲端 Render 自動初始化防護)
@@ -51,7 +51,11 @@ def create_app(config_class=Config):
                     db.session.execute(text('ALTER TABLE coupons ADD COLUMN promo_code VARCHAR(64)'))
                 if 'external_url' not in existing_cols:
                     db.session.execute(text('ALTER TABLE coupons ADD COLUMN external_url VARCHAR(500)'))
-                db.session.commit()
+            if inspector.has_table('live_deal_news'):
+                news_cols = {col['name'] for col in inspector.get_columns('live_deal_news')}
+                if 'published_at' not in news_cols:
+                    db.session.execute(text('ALTER TABLE live_deal_news ADD COLUMN published_at DATETIME'))
+            db.session.commit()
         except Exception as e:
             db.session.rollback()
             print(f"⚠️ 欄位檢查略過: {e}")
@@ -79,6 +83,6 @@ if __name__ == '__main__':
     print("=================================================================")
     print(" 🚀 鈔捷徑 優惠券與核銷平台已啟動！")
     print(f" 🌐 前端訪問網址: http://127.0.0.1:{port}")
-    print(" 💡 核心分類聚焦: 「速食」與「飲料」")
+    print(" 💡 六大熱門分類: 速食・飲料・便利商店・火鍋餐廳・甜點冰品・超市咖啡")
     print("=================================================================")
     app.run(host='0.0.0.0', port=port, debug=False)

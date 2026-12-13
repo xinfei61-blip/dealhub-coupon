@@ -3,19 +3,19 @@ from flask_login import current_user
 from extensions import db
 from models import Coupon, Category, MerchantProfile, Redemption, User, LiveDealNews
 from decorators import role_required
-from utils import tw_now
+from utils import tw_now, query_usable_coupons, get_store_year_history
 
 api_bp = Blueprint('api', __name__, url_prefix='/api/v1')
 
 @api_bp.route('/categories', methods=['GET'])
 def get_categories():
-    """取得所有垂直分類清單與各分類目前活躍優惠券數量"""
+    """取得所有垂直分類清單與各分類目前可使用之優惠券數量"""
     categories = Category.query.all()
     results = []
     for cat in categories:
-        active_count = cat.coupons.filter(Coupon.is_active.is_(True)).count()
+        usable_list, _ = query_usable_coupons(category_param=cat.slug)
         data = cat.to_dict()
-        data['active_coupons_count'] = active_count
+        data['active_coupons_count'] = len(usable_list)
         results.append(data)
     return jsonify({'success': True, 'categories': results})
 
@@ -24,36 +24,13 @@ def get_categories():
 def get_coupons():
     """
     RESTful 優惠券列表 API (支援前端無重整動態抽換與未來 App 底層)：
-    支援分類過濾 (?category=fastfood 或 ?category=速食)、關鍵字搜尋 (?q=漢堡)
+    僅回傳目前消費者可使用的優惠券，支援分類過濾、關鍵字搜尋與排序
     """
     category_param = request.args.get('category', '').strip()
     search_param = request.args.get('q', '').strip()
     sort_by = request.args.get('sort', 'newest')
 
-    query = Coupon.query.filter(Coupon.is_active.is_(True))
-
-    if category_param:
-        cat = Category.query.filter(
-            (Category.slug == category_param) | (Category.name == category_param)
-        ).first()
-        if cat:
-            query = query.filter(Coupon.category_id == cat.id)
-
-    if search_param:
-        query = query.join(MerchantProfile).filter(
-            (Coupon.title.ilike(f'%{search_param}%')) |
-            (Coupon.description.ilike(f'%{search_param}%')) |
-            (MerchantProfile.brand_name.ilike(f'%{search_param}%'))
-        )
-
-    if sort_by == 'savings':
-        query = query.order_by(Coupon.savings_amount.desc(), Coupon.created_at.desc())
-    elif sort_by == 'popular':
-        query = query.order_by(Coupon.redeemed_count.desc(), Coupon.created_at.desc())
-    else:
-        query = query.order_by(Coupon.created_at.desc())
-
-    coupons = query.all()
+    coupons, _ = query_usable_coupons(category_param, search_param, sort_by)
 
     # 批次遞增曝光數 (同瀏覽階段去重，避免重複刷高曝光)
     viewed_ids = set(session.get('viewed_coupons', []))
@@ -283,10 +260,32 @@ def verify_redemption_code():
     })
 
 
+@api_bp.route('/stores/<int:merchant_id>/coupons', methods=['GET'])
+def get_store_coupons(merchant_id):
+    """取得特定店家檔案與近 1 年內發放的所有優惠券 (含目前有效與歷史紀錄)"""
+    merchant, records = get_store_year_history(merchant_id)
+    items = []
+    for r in records:
+        d = r['coupon'].to_dict()
+        d['status_code'] = r['status_code']
+        d['status_label'] = r['status_label']
+        items.append(d)
+    return jsonify({
+        'success': True,
+        'merchant': merchant.to_dict(),
+        'count': len(items),
+        'coupons': items
+    })
+
+
 @api_bp.route('/deals/live', methods=['GET'])
 def get_live_deals():
-    """取得資料庫中快取之台灣即時速食與手搖優惠情報"""
-    deals = LiveDealNews.query.order_by(LiveDealNews.fetched_at.desc(), LiveDealNews.id.desc()).limit(18).all()
+    """取得資料庫中快取之台灣即時優惠情報（依發布時間由新到舊排序）"""
+    deals = LiveDealNews.query.order_by(
+        LiveDealNews.published_at.desc().nullslast(),
+        LiveDealNews.fetched_at.desc(),
+        LiveDealNews.id.desc()
+    ).limit(18).all()
     return jsonify({
         'success': True,
         'count': len(deals),
@@ -296,10 +295,14 @@ def get_live_deals():
 
 @api_bp.route('/deals/sync', methods=['POST'])
 def sync_live_deals():
-    """即時上網抓取台灣公開速食代碼與手搖飲買一送一情報並同步入庫"""
+    """即時上網抓取台灣公開優惠情報並依發布時間由新到舊排序同步入庫"""
     from scraper import fetch_and_sync_live_deals
-    result = fetch_and_sync_live_deals(limit_per_query=15, timeout=6)
-    deals = LiveDealNews.query.order_by(LiveDealNews.fetched_at.desc(), LiveDealNews.id.desc()).limit(15).all()
+    result = fetch_and_sync_live_deals(limit_per_query=18, timeout=6)
+    deals = LiveDealNews.query.order_by(
+        LiveDealNews.published_at.desc().nullslast(),
+        LiveDealNews.fetched_at.desc(),
+        LiveDealNews.id.desc()
+    ).limit(15).all()
     return jsonify({
         'success': result['success'] or len(deals) > 0,
         'sync_result': result,

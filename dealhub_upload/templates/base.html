@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}鈔捷徑 - 聚焦速食與飲料之優惠核銷平台{% endblock %}</title>
-  <meta name="description" content="全台最懂省的餐飲優惠券核銷平台，聚焦速食漢堡、炸雞與手搖飲料天天省，智慧記帳追蹤省錢錢包。">
-  <meta property="og:title" content="鈔捷徑 - 速食與飲料專屬省錢優惠平台">
-  <meta property="og:description" content="點餐前先開鈔捷徑查優惠！聚焦速食與手搖飲料高頻折價，我的錢包自動追蹤每一筆省下的錢。">
+  <title>{% block title %}鈔捷徑 - 生活美食與超商咖啡優惠核銷平台{% endblock %}</title>
+  <meta name="description" content="全台最懂省的優惠券平台，涵蓋速食、飲料、便利商店、火鍋餐廳、甜點冰品與超市咖啡天天省，智慧記帳追蹤省錢錢包。">
+  <meta property="og:title" content="鈔捷徑 - 全方位生活省錢優惠平台">
+  <meta property="og:description" content="點餐消費前先開鈔捷徑查優惠！涵蓋速食、飲料、超商、火鍋餐廳、甜點冰品與超市咖啡，我的錢包自動追蹤每一筆省下的錢。">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23f97316'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' fill='white'%3E%24%3C/text%3E%3C/svg%3E">
   
@@ -35,20 +35,40 @@
       </button>
 
       <div class="collapse navbar-collapse" id="navbarMain">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
-          <li class="nav-nav-item">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 flex-wrap">
+          <li class="nav-item">
             <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index') }}">
-              <i class="bi bi-grid-fill text-warning me-1"></i>全部優惠
+              <i class="bi bi-grid-fill text-warning me-1"></i>全部
             </a>
           </li>
           <li class="nav-item">
             <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index', category='fastfood') }}">
-              <i class="bi bi-egg-fried text-danger me-1"></i>速食專區
+              <i class="bi bi-egg-fried text-danger me-1"></i>速食
             </a>
           </li>
           <li class="nav-item">
             <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index', category='beverage') }}">
-              <i class="bi bi-cup-straw text-primary me-1"></i>手搖飲料
+              <i class="bi bi-cup-straw text-primary me-1"></i>飲料
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index', category='convenience') }}">
+              <i class="bi bi-shop-window text-success me-1"></i>超商
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index', category='restaurant') }}">
+              <i class="bi bi-fire text-warning me-1"></i>火鍋餐廳
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index', category='dessert') }}">
+              <i class="bi bi-snow2 text-info me-1"></i>甜點冰品
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link fw-semibold text-secondary" href="{{ url_for('consumer.index', category='grocery_cafe') }}">
+              <i class="bi bi-basket2 text-secondary me-1"></i>超市咖啡
             </a>
           </li>
         </ul>
@@ -231,9 +251,9 @@
       <div class="row align-items-center g-3">
         <div class="col-md-6 text-center text-md-start">
           <div class="fw-bold fs-5 text-dark">
-            <span class="text-warning">●</span> 鈔捷徑 餐飲優惠平台
+            <span class="text-warning">●</span> 鈔捷徑 生活省錢優惠平台
           </div>
-          <p class="text-muted small mb-0">聚焦「速食」與「飲料」高頻消費，每一次核銷都是累積成就感的省錢體驗。</p>
+          <p class="text-muted small mb-0">涵蓋速食、飲料、便利商店、火鍋餐廳、甜點冰品與超市咖啡，每一次核銷都是累積成就感的省錢體驗。</p>
         </div>
         <div class="col-md-6 text-center text-md-end">
           <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill me-2">Python Flask</span>
