@@ -1,9 +1,9 @@
-from datetime import datetime
-from flask import Blueprint, render_template, request, flash, redirect, url_for, jsonify
+from flask import Blueprint, render_template, request, flash, redirect, url_for, session, Response
 from flask_login import current_user, login_required
 from extensions import db
-from models import Coupon, Category, MerchantProfile, Redemption
+from models import Coupon, Category, MerchantProfile, Redemption, LiveDealNews
 from decorators import consumer_required
+from utils import tw_now
 
 consumer_bp = Blueprint('consumer', __name__)
 
@@ -15,6 +15,7 @@ def index():
     """
     category_slug = request.args.get('category', '').strip()
     search_query = request.args.get('q', '').strip()
+    sort_by = request.args.get('sort', 'newest').strip()
     
     # 取得兩大核心垂直分類與全部類別
     categories = Category.query.all()
@@ -35,16 +36,28 @@ def index():
             (MerchantProfile.brand_name.ilike(f'%{search_query}%'))
         )
 
-    # 排序：優先展示未過期且可核銷之熱門優惠
-    coupons = query.order_by(Coupon.created_at.desc()).all()
+    if sort_by == 'savings':
+        query = query.order_by(Coupon.savings_amount.desc(), Coupon.created_at.desc())
+    elif sort_by == 'popular':
+        query = query.order_by(Coupon.redeemed_count.desc(), Coupon.created_at.desc())
+    else:
+        sort_by = 'newest'
+        query = query.order_by(Coupon.created_at.desc())
+
+    coupons = query.all()
     
-    # 行銷數據追蹤：在首頁被渲染曝光的優惠券曝光數 (views_count) +1
-    try:
-        for c in coupons:
-            c.views_count = (c.views_count or 0) + 1
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+    # 行銷數據追蹤：同瀏覽階段去重後遞增曝光數 (避免重整灌水)
+    viewed_ids = set(session.get('viewed_coupons', []))
+    newly_viewed = [c for c in coupons if c.id not in viewed_ids]
+    if newly_viewed:
+        try:
+            for c in newly_viewed:
+                c.views_count = (c.views_count or 0) + 1
+                viewed_ids.add(c.id)
+            db.session.commit()
+            session['viewed_coupons'] = list(viewed_ids)[-100:]
+        except Exception:
+            db.session.rollback()
 
     # 計算消費者個人錢包摘要 (若已登入)
     user_savings = 0.0
@@ -53,15 +66,20 @@ def index():
         user_savings = current_user.get_total_savings()
         user_redemptions_count = current_user.get_redemption_count()
 
+    # 取得網路即時抓取的真實優惠快訊 (若當下無資料則留空，由前台按鈕或首次啟動抓取)
+    live_deals = LiveDealNews.query.order_by(LiveDealNews.fetched_at.desc(), LiveDealNews.id.desc()).limit(15).all()
+
     return render_template(
         'index.html',
         coupons=coupons,
         categories=categories,
         current_category=selected_category,
         search_query=search_query,
+        sort_by=sort_by,
         user_savings=user_savings,
         user_redemptions_count=user_redemptions_count,
-        now=datetime.utcnow()
+        live_deals=live_deals,
+        now=tw_now()
     )
 
 
@@ -105,7 +123,7 @@ def coupon_detail(coupon_id):
         can_redeem=can_redeem,
         cant_redeem_reason=cant_redeem_reason,
         user_redeemed_count=user_redeemed_count,
-        now=datetime.utcnow()
+        now=tw_now()
     )
 
 
@@ -178,7 +196,7 @@ def redeem_coupon(coupon_id):
     5. 建立核銷紀錄並扣抵額度
     """
     coupon = Coupon.query.with_for_update().get_or_404(coupon_id)
-    now = datetime.utcnow()
+    now = tw_now()
 
     # 1. 檢查優惠券啟用狀態
     if not coupon.is_active:
@@ -235,3 +253,34 @@ def redeem_coupon(coupon_id):
         db.session.rollback()
         flash('系統核銷過程中發生錯誤，請稍後再試。', 'danger')
         return redirect(url_for('consumer.coupon_detail', coupon_id=coupon.id))
+
+
+@consumer_bp.route('/robots.txt')
+def robots_txt():
+    """SEO 爬蟲指引"""
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /admin/",
+        "Disallow: /merchant/",
+        "Disallow: /wallet",
+        f"Sitemap: {url_for('consumer.sitemap_xml', _external=True)}"
+    ]
+    return Response("\n".join(lines), mimetype='text/plain')
+
+
+@consumer_bp.route('/sitemap.xml')
+def sitemap_xml():
+    """動態產生 SEO Sitemap 供搜尋引擎收錄各優惠活動"""
+    urls = [
+        url_for('consumer.index', _external=True),
+        url_for('consumer.index', category='fastfood', _external=True),
+        url_for('consumer.index', category='beverage', _external=True),
+    ]
+    active_coupons = Coupon.query.filter(Coupon.is_active.is_(True)).all()
+    for c in active_coupons:
+        urls.append(url_for('consumer.coupon_detail', coupon_id=c.id, _external=True))
+
+    xml_items = "".join(f"<url><loc>{u}</loc></url>" for u in urls)
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{xml_items}</urlset>'
+    return Response(xml, mimetype='application/xml')

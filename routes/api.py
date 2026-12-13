@@ -1,9 +1,9 @@
-from datetime import datetime
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
 from extensions import db
-from models import Coupon, Category, MerchantProfile, Redemption, User
+from models import Coupon, Category, MerchantProfile, Redemption, User, LiveDealNews
 from decorators import role_required
+from utils import tw_now
 
 api_bp = Blueprint('api', __name__, url_prefix='/api/v1')
 
@@ -47,21 +47,26 @@ def get_coupons():
         )
 
     if sort_by == 'savings':
-        query = query.order_by(Coupon.savings_amount.desc())
+        query = query.order_by(Coupon.savings_amount.desc(), Coupon.created_at.desc())
     elif sort_by == 'popular':
-        query = query.order_by(Coupon.redeemed_count.desc())
+        query = query.order_by(Coupon.redeemed_count.desc(), Coupon.created_at.desc())
     else:
         query = query.order_by(Coupon.created_at.desc())
 
     coupons = query.all()
 
-    # 批次遞增曝光數 (Views Count) 供行銷資料科學統計
-    try:
-        for c in coupons:
-            c.views_count = (c.views_count or 0) + 1
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+    # 批次遞增曝光數 (同瀏覽階段去重，避免重複刷高曝光)
+    viewed_ids = set(session.get('viewed_coupons', []))
+    newly_viewed = [c for c in coupons if c.id not in viewed_ids]
+    if newly_viewed:
+        try:
+            for c in newly_viewed:
+                c.views_count = (c.views_count or 0) + 1
+                viewed_ids.add(c.id)
+            db.session.commit()
+            session['viewed_coupons'] = list(viewed_ids)[-100:]
+        except Exception:
+            db.session.rollback()
 
     return jsonify({
         'success': True,
@@ -107,7 +112,7 @@ def api_redeem(coupon_id):
         }), 403
 
     coupon = Coupon.query.with_for_update().get_or_404(coupon_id)
-    now = datetime.utcnow()
+    now = tw_now()
 
     # 1. 活動有效狀態
     if not coupon.is_active:
@@ -231,4 +236,72 @@ def get_merchant_analytics():
             'ctr': ctr
         },
         'coupons': [c.to_dict() for c in coupons]
+    })
+
+
+@api_bp.route('/merchant/verify-code', methods=['POST'])
+def verify_redemption_code():
+    """商家門市核銷憑證驗票 API：核對消費者出示的 CPN-XXXXXXXX 序號"""
+    if not current_user.is_authenticated or not current_user.is_merchant:
+        return jsonify({'success': False, 'message': '請先登入商家帳號'}), 401
+
+    merchant = current_user.merchant_profile
+    if not merchant:
+        return jsonify({'success': False, 'message': '尚未建立商家檔案'}), 400
+
+    payload = request.get_json(silent=True) or {}
+    code = (payload.get('code') or request.form.get('code') or '').strip().upper()
+    if not code:
+        return jsonify({'success': False, 'message': '請輸入核銷憑證代碼（如 CPN-XXXXXXXX）'}), 400
+
+    redemption = Redemption.query.join(Coupon).filter(
+        Redemption.redemption_code == code,
+        Coupon.merchant_id == merchant.id
+    ).first()
+
+    if not redemption:
+        return jsonify({
+            'success': False,
+            'message': f'查無屬於「{merchant.brand_name}」的憑證代碼 {code}，請確認代碼是否正確。'
+        }), 404
+
+    already_verified = bool(redemption.notes and '[門市已驗票' in redemption.notes)
+    if not already_verified:
+        verify_stamp = f"[門市已驗票 {tw_now().strftime('%Y-%m-%d %H:%M')}]"
+        redemption.notes = f"{redemption.notes or ''} {verify_stamp}".strip()
+        db.session.commit()
+
+    return jsonify({
+        'success': True,
+        'already_verified': already_verified,
+        'message': (
+            f'⚠️ 此憑證 {code} 先前已完成門市驗票，請勿重複折抵。'
+            if already_verified
+            else f'✅ 驗票成功！憑證 {code} 有效，已標記門市核銷完成。'
+        ),
+        'redemption': redemption.to_dict()
+    })
+
+
+@api_bp.route('/deals/live', methods=['GET'])
+def get_live_deals():
+    """取得資料庫中快取之台灣即時速食與手搖優惠情報"""
+    deals = LiveDealNews.query.order_by(LiveDealNews.fetched_at.desc(), LiveDealNews.id.desc()).limit(18).all()
+    return jsonify({
+        'success': True,
+        'count': len(deals),
+        'deals': [d.to_dict() for d in deals]
+    })
+
+
+@api_bp.route('/deals/sync', methods=['POST'])
+def sync_live_deals():
+    """即時上網抓取台灣公開速食代碼與手搖飲買一送一情報並同步入庫"""
+    from scraper import fetch_and_sync_live_deals
+    result = fetch_and_sync_live_deals(limit_per_query=15, timeout=6)
+    deals = LiveDealNews.query.order_by(LiveDealNews.fetched_at.desc(), LiveDealNews.id.desc()).limit(15).all()
+    return jsonify({
+        'success': result['success'] or len(deals) > 0,
+        'sync_result': result,
+        'deals': [d.to_dict() for d in deals]
     })

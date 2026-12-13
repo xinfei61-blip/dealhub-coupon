@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}我的錢包 - 省錢記帳與核銷成果 - 快省 DealHub{% endblock %}
+{% block title %}我的錢包 - 省錢記帳與核銷成果 - 鈔捷徑{% endblock %}
 
 {% block content %}
 <div class="container py-4">
@@ -133,9 +133,20 @@
               {{ r.redeemed_at.strftime('%Y-%m-%d %H:%M') }}
             </td>
             <td class="text-end pe-4">
-              <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1">
-                <i class="bi bi-check-circle me-1"></i>核銷成功
-              </span>
+              <div class="d-inline-flex align-items-center gap-2">
+                <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1">
+                  <i class="bi bi-check-circle me-1"></i>核銷成功
+                </span>
+                <button type="button"
+                        class="btn btn-sm btn-outline-dark rounded-pill px-2 py-1"
+                        data-code="{{ r.redemption_code }}"
+                        data-title="{{ r.coupon.title }}"
+                        data-merchant="{{ r.coupon.merchant.brand_name }}"
+                        data-saved="{{ r.saved_amount|int }}"
+                        onclick="showWalletQrFromBtn(this)">
+                  <i class="bi bi-qr-code"></i> 出示
+                </button>
+              </div>
             </td>
           </tr>
           {% else %}
@@ -151,6 +162,27 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+  </div>
+</div>
+
+<!-- 我的錢包：憑證 QR Code 彈出視窗 -->
+<div class="modal fade" id="walletQrModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content border-0 rounded-4 shadow-lg text-center p-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="badge bg-secondary-subtle text-secondary" id="walletQrMerchant">品牌</span>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <h6 class="fw-bold text-dark mb-1" id="walletQrTitle">優惠券名稱</h6>
+      <div class="mb-3">
+        <span class="badge bg-success-subtle text-success fw-bold" id="walletQrSaved">現省 NT$ 0</span>
+      </div>
+      <div class="barcode-box mb-3">
+        <div id="walletQrCanvas" class="d-inline-block p-2 bg-white rounded-3 shadow-sm mb-2"></div>
+        <div class="font-monospace fw-bold fs-5 text-dark" id="walletQrCodeText">CPN-XXXXXX</div>
+      </div>
+      <p class="text-muted small mb-0">請向門市店員出示此條碼或核銷序號</p>
     </div>
   </div>
 </div>

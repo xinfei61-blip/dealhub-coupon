@@ -1,8 +1,8 @@
-from datetime import datetime
 import secrets
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from extensions import db, login_manager
+from utils import tw_now
 
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
@@ -13,7 +13,7 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(256), nullable=False)
     # RBAC 角色: 'consumer' (一般消費者), 'merchant' (商家), 'admin' (平台管理員)
     role = db.Column(db.String(20), nullable=False, default='consumer', index=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=tw_now)
 
     # 關聯設定
     merchant_profile = db.relationship('MerchantProfile', backref='user', uselist=False, cascade='all, delete-orphan')
@@ -75,7 +75,7 @@ class MerchantProfile(db.Model):
     phone = db.Column(db.String(50), nullable=True)
     address = db.Column(db.String(200), nullable=True)
     is_verified = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=tw_now)
 
     coupons = db.relationship('Coupon', backref='merchant', lazy='dynamic', cascade='all, delete-orphan')
 
@@ -148,9 +148,13 @@ class Coupon(db.Model):
     # 行銷資料科學指標
     views_count = db.Column(db.Integer, default=0) # 曝光數 (Views)
     clicks_count = db.Column(db.Integer, default=0) # 點擊數
+
+    # 真實門市優惠支援
+    promo_code = db.Column(db.String(64), nullable=True) # 真實門市/點餐機優惠代碼 (例如 P0390, 50566)
+    external_url = db.Column(db.String(500), nullable=True) # 官方活動網頁連結
     
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=tw_now)
+    updated_at = db.Column(db.DateTime, default=tw_now, onupdate=tw_now)
 
     redemptions = db.relationship('Redemption', backref='coupon', lazy='dynamic', cascade='all, delete-orphan')
 
@@ -162,7 +166,7 @@ class Coupon(db.Model):
     @property
     def is_valid_now(self):
         """檢查是否在有效期間內且仍有名額"""
-        now = datetime.utcnow()
+        now = tw_now()
         return (
             self.is_active and
             self.start_date <= now <= self.end_date and
@@ -209,7 +213,9 @@ class Coupon(db.Model):
             'is_valid_now': self.is_valid_now,
             'views_count': self.views_count,
             'clicks_count': self.clicks_count,
-            'conversion_rate': self.conversion_rate
+            'conversion_rate': self.conversion_rate,
+            'promo_code': self.promo_code or '',
+            'external_url': self.external_url or ''
         }
 
 
@@ -224,7 +230,7 @@ class Redemption(db.Model):
     # 紀錄核銷當下為消費者省下的實際金額
     saved_amount = db.Column(db.Float, nullable=False, default=0.0)
     
-    redeemed_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    redeemed_at = db.Column(db.DateTime, default=tw_now, index=True)
     status = db.Column(db.String(20), default='completed') # 'completed', 'cancelled'
     notes = db.Column(db.String(200), nullable=True)
 
@@ -246,4 +252,30 @@ class Redemption(db.Model):
             'saved_amount': self.saved_amount,
             'redeemed_at': self.redeemed_at.strftime('%Y-%m-%d %H:%M:%S') if self.redeemed_at else '',
             'status': self.status
+        }
+
+
+class LiveDealNews(db.Model):
+    """即時上網抓取之台灣真實速食與飲料優惠情報"""
+    __tablename__ = 'live_deal_news'
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(255), nullable=False)
+    source_name = db.Column(db.String(100), nullable=True)
+    category_tag = db.Column(db.String(20), default='速食', index=True) # '速食' 或 '飲料'
+    link = db.Column(db.String(600), unique=True, nullable=False)
+    published_str = db.Column(db.String(64), nullable=True)
+    extracted_codes = db.Column(db.String(120), nullable=True)
+    fetched_at = db.Column(db.DateTime, default=tw_now, index=True)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'source_name': self.source_name or '網路情報',
+            'category_tag': self.category_tag,
+            'link': self.link,
+            'published_str': self.published_str or '',
+            'extracted_codes': self.extracted_codes or '',
+            'fetched_at': self.fetched_at.strftime('%Y-%m-%d %H:%M') if self.fetched_at else ''
         }

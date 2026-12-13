@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}商家數據儀表板 - 行銷成效與轉換率量化 - 快省 DealHub{% endblock %}
+{% block title %}商家數據儀表板 - 行銷成效與轉換率量化 - 鈔捷徑{% endblock %}
 
 {% block content %}
 <div class="container py-4">
@@ -74,6 +74,29 @@
         </div>
         <div class="metric-value" style="color: #8b5cf6;">NT$ {{ "{:,}".format(total_savings_generated|int) }}</div>
         <div class="text-muted small mt-1">品牌黏著度與好感推升力</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 門市核銷憑證驗票卡片 (O2O 閉環核銷確認) -->
+  <div class="card border-0 rounded-4 p-4 shadow-sm bg-white mb-4">
+    <div class="row align-items-center g-3">
+      <div class="col-lg-5">
+        <h5 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+          <i class="bi bi-qr-code-scan text-warning"></i>
+          <span>門市核銷憑證驗票 (O2O Verification)</span>
+        </h5>
+        <div class="text-muted small">輸入或掃描顧客出示的 <code>CPN-XXXXXXXX</code> 序號，即時驗證有效性並防止重複折抵。</div>
+      </div>
+      <div class="col-lg-7">
+        <form onsubmit="verifyMerchantCode(event)" class="d-flex gap-2">
+          <input type="text" id="verifyCodeInput" class="form-control rounded-pill px-3 font-monospace text-uppercase"
+                 placeholder="請輸入憑證序號，例如：CPN-8A2F9B10" required>
+          <button type="submit" id="verifyCodeBtn" class="btn btn-warning rounded-pill px-4 fw-bold text-dark text-nowrap">
+            <i class="bi bi-qr-code me-1"></i>立即驗票
+          </button>
+        </form>
+        <div id="verifyCodeResult" class="alert d-none mt-3 mb-0 py-2 px-3 rounded-3"></div>
       </div>
     </div>
   </div>

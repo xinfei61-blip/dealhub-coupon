@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ coupon.title }} - 快省 DealHub{% endblock %}
+{% block title %}{{ coupon.title }} - 鈔捷徑{% endblock %}
 
 {% block content %}
 <div class="container py-4">
@@ -82,7 +82,27 @@
           </div>
 
           <h6 class="fw-bold text-dark mb-2"><i class="bi bi-info-circle text-primary me-2"></i>活動說明</h6>
-          <p class="text-secondary mb-4">{{ coupon.description or '無特別描述' }}</p>
+          <p class="text-secondary mb-3">{{ coupon.description or '無特別描述' }}</p>
+
+          {% if coupon.promo_code or coupon.external_url %}
+          <div class="bg-warning-subtle border border-warning rounded-4 p-3 mb-4">
+            {% if coupon.promo_code %}
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+              <span class="small fw-bold text-warning-emphasis"><i class="bi bi-ticket-detailed-fill me-1"></i>真實門市／點餐機代碼</span>
+              <button type="button" class="btn btn-sm btn-warning rounded-pill px-3 py-0 fw-bold text-dark" data-copy="{{ coupon.promo_code }}" onclick="copyTextValueFromBtn(this)">
+                <i class="bi bi-clipboard me-1"></i>複製代碼
+              </button>
+            </div>
+            <div class="fs-3 fw-bolder font-monospace text-dark mb-1">{{ coupon.promo_code }}</div>
+            <div class="small text-secondary">結帳時報代碼或於自助點餐機輸入即可適用，亦可按下方按鈕記錄至「我的錢包」。</div>
+            {% endif %}
+            {% if coupon.external_url %}
+            <a href="{{ coupon.external_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-dark rounded-pill mt-2">
+              <i class="bi bi-box-arrow-up-right me-1"></i>前往品牌官方優惠頁
+            </a>
+            {% endif %}
+          </div>
+          {% endif %}
 
           <!-- 系統管理與限制防呆 (System & Constraints) 展示 -->
           <div class="border rounded-4 p-3 bg-light-subtle mb-4">

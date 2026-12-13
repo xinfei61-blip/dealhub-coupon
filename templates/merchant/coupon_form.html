@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}{% if coupon %}編輯優惠券 - {{ coupon.title }}{% else %}上架新優惠券活動{% endif %} - 快省 DealHub{% endblock %}
+{% block title %}{% if coupon %}編輯優惠券 - {{ coupon.title }}{% else %}上架新優惠券活動{% endif %} - 鈔捷徑{% endblock %}
 
 {% block content %}
 <div class="container py-4">
@@ -54,6 +54,20 @@
               <input type="url" name="image_url" class="form-control rounded-3" 
                      placeholder="https://..."
                      value="{{ coupon.image_url if coupon else '' }}">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">門市／點餐機優惠代碼 (選填)</label>
+              <input type="text" name="promo_code" class="form-control rounded-3 font-monospace" 
+                     placeholder="例：P0390、50566 或 門市/都可訂"
+                     value="{{ coupon.promo_code if (coupon and coupon.promo_code) else '' }}">
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label fw-semibold">官方活動／點餐連結 URL (選填)</label>
+              <input type="url" name="external_url" class="form-control rounded-3" 
+                     placeholder="https://..."
+                     value="{{ coupon.external_url if (coupon and coupon.external_url) else '' }}">
             </div>
 
             <div class="col-12">

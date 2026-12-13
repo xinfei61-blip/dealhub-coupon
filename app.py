@@ -8,11 +8,11 @@ if sys.platform == 'win32':
     except Exception:
         pass
 
-from datetime import datetime
 from flask import Flask
 from config import Config
 from extensions import db, login_manager
 from routes import auth_bp, consumer_bp, merchant_bp, admin_bp, api_bp
+from utils import tw_now
 
 def create_app(config_class=Config):
     app = Flask(__name__)
@@ -32,22 +32,40 @@ def create_app(config_class=Config):
     # 全域模板輔助變數
     @app.context_processor
     def inject_global_vars():
+        now_tw = tw_now()
         return {
-            'now': datetime.utcnow(),
-            'current_year': datetime.utcnow().year,
+            'now': now_tw,
+            'current_year': now_tw.year,
             'app_name': '鈔捷徑 - 速食飲料專屬優惠平台'
         }
 
-    # 自動建立資料表並於首次啟動時注入示範資料 (雲端 Render 自動初始化防護)
+    # 自動建立資料表、安全補齊新欄位，並於首次啟動時注入示範資料 (雲端 Render 自動初始化防護)
     with app.app_context():
         db.create_all()
         try:
-            from models import Category
+            from sqlalchemy import inspect, text
+            inspector = inspect(db.engine)
+            if inspector.has_table('coupons'):
+                existing_cols = {col['name'] for col in inspector.get_columns('coupons')}
+                if 'promo_code' not in existing_cols:
+                    db.session.execute(text('ALTER TABLE coupons ADD COLUMN promo_code VARCHAR(64)'))
+                if 'external_url' not in existing_cols:
+                    db.session.execute(text('ALTER TABLE coupons ADD COLUMN external_url VARCHAR(500)'))
+                db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            print(f"⚠️ 欄位檢查略過: {e}")
+
+        try:
+            from models import Category, LiveDealNews
             if not Category.query.first():
                 from seed import seed
                 print("⚡ 偵測到雲端首次運行，正在自動初始化示範資料庫...")
                 seed(drop=False)
                 print("✅ 雲端資料庫初始化完成！")
+            if not LiveDealNews.query.first():
+                from scraper import fetch_and_sync_live_deals
+                fetch_and_sync_live_deals(limit_per_query=15, timeout=5)
         except Exception as e:
             print(f"⚠️ 資料庫檢查警告: {e}")
 

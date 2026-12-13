@@ -4,6 +4,7 @@ from flask_login import current_user, login_required
 from extensions import db
 from models import Coupon, Category, MerchantProfile, Redemption
 from decorators import merchant_required
+from utils import tw_now
 
 merchant_bp = Blueprint('merchant', __name__, url_prefix='/merchant')
 
@@ -75,7 +76,7 @@ def coupon_list():
     coupons = Coupon.query.filter_by(merchant_id=merchant.id)\
         .order_by(Coupon.created_at.desc()).all()
 
-    return render_template('merchant/coupons.html', merchant=merchant, coupons=coupons, now=datetime.utcnow())
+    return render_template('merchant/coupons.html', merchant=merchant, coupons=coupons, now=tw_now())
 
 
 @merchant_bp.route('/coupons/new', methods=['GET', 'POST'])
@@ -95,6 +96,8 @@ def create_coupon():
         description = request.form.get('description', '').strip()
         image_url = request.form.get('image_url', '').strip()
         discount_tag = request.form.get('discount_tag', '').strip()
+        promo_code = request.form.get('promo_code', '').strip() or None
+        external_url = request.form.get('external_url', '').strip() or None
 
         original_price = request.form.get('original_price', type=float, default=0.0)
         discount_price = request.form.get('discount_price', type=float, default=0.0)
@@ -136,6 +139,8 @@ def create_coupon():
             description=description,
             image_url=image_url or 'https://images.unsplash.com/photo-1561758033-d89a9ad46330?w=500&auto=format&fit=crop&q=60',
             discount_tag=discount_tag or f'現省 ${int(savings_amount)}',
+            promo_code=promo_code,
+            external_url=external_url,
             original_price=original_price,
             discount_price=discount_price,
             savings_amount=savings_amount,
@@ -171,6 +176,8 @@ def edit_coupon(coupon_id):
         coupon.description = request.form.get('description', '').strip()
         coupon.image_url = request.form.get('image_url', '').strip() or coupon.image_url
         coupon.discount_tag = request.form.get('discount_tag', '').strip()
+        coupon.promo_code = request.form.get('promo_code', '').strip() or None
+        coupon.external_url = request.form.get('external_url', '').strip() or None
         coupon.original_price = request.form.get('original_price', type=float, default=0.0)
         coupon.discount_price = request.form.get('discount_price', type=float, default=0.0)
         coupon.savings_amount = request.form.get('savings_amount', type=float, default=coupon.savings_amount)
